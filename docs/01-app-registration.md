@@ -8,8 +8,10 @@ two registrations (one per tier).
 
 1. Go to **Microsoft Entra ID → App registrations → New registration**.
 2. Name: `azure-tasks-app`.
-3. Supported account types: **Accounts in this organizational directory only
-   (single tenant)** — simplest while learning.
+3. Supported account types: **Accounts in any organizational directory and
+  personal Microsoft accounts**. This is required for users from other Entra
+  directories and personal accounts such as Gmail accounts registered with
+  Microsoft.
 4. **Redirect URI**: choose **Single-page application (SPA)** and enter
    `http://localhost:5173`. You can add the deployed Static Web App URL
    (`https://<name>.azurestaticapps.net`) after deployment.
@@ -56,10 +58,10 @@ self-consent entry:
 ## Azure CLI equivalent
 
 ```bash
-# Create the registration with an SPA redirect URI
+# Create the registration with an SPA redirect URI and multi-tenant support
 az ad app create \
   --display-name azure-tasks-app \
-  --sign-in-audience AzureADMyOrg \
+  --sign-in-audience AzureADMultipleOrgs \
   --enable-access-token-issuance false \
   --enable-id-token-issuance false
 
@@ -70,12 +72,28 @@ az ad app update --id <client-id> \
 # (Scopes and API permissions are easiest to finish in the portal.)
 ```
 
+If the app was originally created as single-tenant, update its manifest or run:
+
+```bash
+az ad app update --id e8dfcb93-1639-4cf9-8d56-e22ee6955b21 \
+  --sign-in-audience AzureADandPersonalMicrosoftAccount
+```
+
+The app registration must have `signInAudience` set to
+`AzureADandPersonalMicrosoftAccount`; changing the frontend authority alone
+cannot allow a personal account. After changing it, redeploy the frontend so
+the deployed bundle contains the `common` authority.
+
 ## How the backend validates the token
 
 See [`src/middleware/auth.js`](../src/middleware/auth.js):
 
 - **Signature**: Microsoft's public keys at
   `https://login.microsoftonline.com/<tenant>/discovery/v2.0/keys`.
-- **Issuer**: `https://login.microsoftonline.com/<tenant>/v2.0`.
+- **Issuer**: `https://login.microsoftonline.com/<token-tenant>/v2.0`.
+
+For a multi-tenant app, set the backend's `AZURE_AD_ALLOWED_TENANTS` only when
+you want to restrict access to a known list of customer tenants. Users from a
+new tenant may also need admin consent for the `access_as_user` API scope.
 - **Audience**: the client id and/or `api://<client-id>` (both are accepted by
   default; override with `AZURE_AD_AUDIENCE`).

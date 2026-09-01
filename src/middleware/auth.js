@@ -9,21 +9,17 @@
  *   React SPA  --Bearer access token----->  this middleware -> route handler
  *
  * The token must be:
- *   - signed by the tenant's keys (JWKS)
- *   - issued by https://login.microsoftonline.com/<tenant>/v2.0
+ *   - signed by Microsoft's multi-tenant and consumer keys (JWKS)
+ *   - issued by https://login.microsoftonline.com/<token-tenant>/v2.0
  *   - intended for this API (audience = client id and/or api://<client id>)
  */
-const { createRemoteJWKSet, jwtVerify } = require('jose');
+const { createRemoteJWKSet, decodeJwt, jwtVerify } = require('jose');
 
 let jwks = null;
 
 function getJwks() {
-  const tenantId = process.env.AZURE_AD_TENANT_ID;
-  if (!tenantId) {
-    throw new Error('AZURE_AD_TENANT_ID is not configured on the server.');
-  }
   if (!jwks) {
-    const jwksUri = `https://login.microsoftonline.com/${tenantId}/discovery/v2.0/keys`;
+    const jwksUri = 'https://login.microsoftonline.com/common/discovery/v2.0/keys';
     jwks = createRemoteJWKSet(new URL(jwksUri));
   }
   return jwks;
@@ -56,9 +52,18 @@ async function authenticate(req, res, next) {
   }
 
   try {
-    const tenantId = process.env.AZURE_AD_TENANT_ID;
-    if (!tenantId) {
-      throw new Error('AZURE_AD_TENANT_ID is not configured on the server.');
+    const unverifiedClaims = decodeJwt(token);
+    const tenantId = unverifiedClaims.tid;
+    if (!tenantId || !/^[0-9a-f-]{36}$/i.test(tenantId)) {
+      throw new Error('Access token does not contain a valid tenant id.');
+    }
+
+    const allowedTenants = (process.env.AZURE_AD_ALLOWED_TENANTS || '')
+      .split(',')
+      .map((value) => value.trim().toLowerCase())
+      .filter(Boolean);
+    if (allowedTenants.length && !allowedTenants.includes(tenantId.toLowerCase())) {
+      return res.status(403).json({ error: 'This tenant is not allowed to access the API.' });
     }
 
     const { payload } = await jwtVerify(token, getJwks(), {

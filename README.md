@@ -124,8 +124,9 @@ All configuration comes from environment variables (see [`.env.example`](.env.ex
 | --- | --- | --- |
 | `PORT` | no | Port to listen on (App Service sets this automatically). Default `3001`. |
 | `CORS_ORIGINS` | no | Comma-separated allowed origins, e.g. `http://localhost:5173,https://myapp.azurestaticapps.net`. |
-| `AZURE_AD_TENANT_ID` | yes | Entra tenant (directory) ID. |
+| `AZURE_AD_TENANT_ID` | no | Kept for deployment compatibility; multi-tenant validation uses the token tenant. |
 | `AZURE_AD_CLIENT_ID` | yes | App registration client ID — used as the expected token audience. |
+| `AZURE_AD_ALLOWED_TENANTS` | no | Comma-separated Entra tenant IDs to allow. Leave empty for any organizational tenant. |
 | `AZURE_AD_AUDIENCE` | no | Override the audience (defaults to `client id` + `api://client id`). |
 | `SQL_AUTH_TYPE` | yes | `sql` · `azure-active-directory-password` · `azure-active-directory-default`. |
 | `SQL_SERVER` | yes | e.g. `myserver.database.windows.net`. |
@@ -195,8 +196,8 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" http://localhost:3001/api/tasks
    flow + PKCE** and requests the API scope you exposed on the app registration.
 2. The SPA attaches the resulting **access token** to every API call.
 3. This backend's [`auth.js`](src/middleware/auth.js) middleware:
-   - fetches the tenant's public keys (JWKS),
-   - verifies the signature, `iss` (`login.microsoftonline.com/<tenant>/v2.0`)
+  - fetches Microsoft's multi-tenant public keys (JWKS),
+  - verifies the signature, `iss` (`login.microsoftonline.com/<token-tenant>/v2.0`)
      and `aud` (client id and/or `api://client-id`),
    - exposes user info (`oid`, `name`, `preferred_username`, scopes, roles) as
      `req.auth`.
